@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import {
   View, TouchableOpacity, StyleSheet, Animated,
   Platform, StatusBar, DeviceEventEmitter,
@@ -19,6 +19,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Toast from 'react-native-toast-message';
 
+
 import { I18nProvider, useI18n } from './src/i18n';
 import { WebGoogleAuthProvider } from './src/components/auth/WebGoogleAuthProvider';
 import { Colors, Gradients, Shadows } from './src/constants/colors';
@@ -32,12 +33,13 @@ import PortalChoiceScreen from './src/screens/PortalChoiceScreen';
 import AdminLoginScreen from './src/screens/AdminLoginScreen';
 import AdminScreen from './src/screens/AdminScreen';
 import BusinessLoginScreen from './src/screens/BusinessLoginScreen';
-import BusinessApp from './src/screens/business/BusinessApp';
 import HomeScreen from './src/screens/HomeScreen';
-import MapScreen from './src/screens/MapScreen';
 import FriendsScreen from './src/screens/FriendsScreen';
 import FriendProfileScreen, { type FriendProfileParams } from './src/screens/FriendProfileScreen';
-import ProfileScreen from './src/screens/ProfileScreen';
+import MapScreen from './src/screens/MapScreen';
+
+const ProfileScreen = React.lazy(() => import('./src/screens/ProfileScreen'));
+const BusinessApp = React.lazy(() => import('./src/screens/business/BusinessApp'));
 import CameraSheet from './src/components/CameraSheet';
 import ChatScreen from './src/components/ChatScreen';
 import type { OpenChatParams } from './src/components/ConversationsSection';
@@ -63,6 +65,29 @@ import { AUTH_EXPIRED, isAccessTokenExpired } from './src/services/sessionGuard'
 import { webPermissionState } from './src/utils/ensureLocation';
 import type { AdminSession } from './src/services/adminApi';
 import type { BusinessSession } from './src/services/businessApi';
+
+class AppErrorBoundary extends React.Component<
+  { children: React.ReactNode },
+  { error: Error | null }
+> {
+  state = { error: null as Error | null };
+
+  static getDerivedStateFromError(error: Error) {
+    return { error };
+  }
+
+  render() {
+    if (this.state.error) {
+      return (
+        <View style={{ flex: 1, justifyContent: 'center', padding: 28, backgroundColor: '#F8EDF7' }}>
+          <Text style={{ fontSize: 18, fontWeight: '700', marginBottom: 8 }}>MYMO gặp lỗi khi mở.</Text>
+          <Text style={{ color: '#6B7280' }}>{this.state.error.message}</Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 type Screen = 'auth' | 'app' | 'portal-choice' | 'admin-login' | 'admin' | 'business-login' | 'business';
 type Tab = 'home' | 'map' | 'friends' | 'profile';
@@ -136,11 +161,15 @@ export default function App() {
     <SafeAreaProvider>
       <I18nProvider>
         <WebGoogleAuthProvider>
-          <View style={styles.phoneViewport}>
-            <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
-            <AppInner />
-            <Toast />
-          </View>
+          <AppErrorBoundary>
+            <Suspense fallback={<View style={{ flex: 1, backgroundColor: '#F8EDF7' }} />}>
+              <View style={styles.phoneViewport}>
+                <StatusBar barStyle="dark-content" backgroundColor="transparent" translucent />
+                <AppInner />
+                <Toast />
+              </View>
+            </Suspense>
+          </AppErrorBoundary>
         </WebGoogleAuthProvider>
       </I18nProvider>
     </SafeAreaProvider>
@@ -238,6 +267,7 @@ function AppInner() {
   const [incognito, setIncognito] = useState(false);
   const [permissionAsked, setPermissionAsked] = useState(false);
   const [cameraOpen, setCameraOpen] = useState(false);
+  const [hanaChatOpen, setHanaChatOpen] = useState(false);
   const [locationPromptOpen, setLocationPromptOpen] = useState(false);
   const [locationBlockedOpen, setLocationBlockedOpen] = useState(false);
   const [selectedFriend, setSelectedFriend] = useState<Friend | null>(null);
@@ -258,12 +288,20 @@ function AppInner() {
       setFriendProfile(null);
       setSelectedFriend(null);
       setCameraOpen(false);
+      setHanaChatOpen(false);
       setAdminSession(null);
       setBusinessSession(null);
       Toast.show({ type: 'info', text1: t('auth.sessionExpired') });
     });
     return () => sub.remove();
   }, [t]);
+
+  useEffect(() => {
+    const sub = DeviceEventEmitter.addListener('hana-chat', (open: boolean) => {
+      setHanaChatOpen(!!open);
+    });
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     if (screen !== 'app') {
@@ -625,10 +663,8 @@ function AppInner() {
             }}
           />
         )}
-        <View
-          style={tab === 'map' ? styles.tabPane : styles.tabPaneHidden}
-          pointerEvents={tab === 'map' ? 'auto' : 'none'}
-        >
+        {tab === 'map' && (
+        <View style={styles.mapPane}>
           <MapScreen
             locationGranted={!!locationGranted}
             vibeId={mapVibe}
@@ -659,6 +695,7 @@ function AppInner() {
             }}
           />
         </View>
+        )}
         {tab === 'friends' && (
           <FriendsScreen
             onFriendTap={setSelectedFriend}
@@ -745,12 +782,14 @@ function AppInner() {
         )}
       </View>
 
-      {/* Bottom nav */}
-      <BottomNav
-        tab={tab}
-        setTab={setTab}
-        onCamera={() => setCameraOpen(true)}
-      />
+      {/* Bottom nav — overlay nổi, ẩn khi chat Hana để không che ô nhập */}
+      {!hanaChatOpen ? (
+        <BottomNav
+          tab={tab}
+          setTab={setTab}
+          onCamera={() => setCameraOpen(true)}
+        />
+      ) : null}
 
       <Mymy visible={!cameraOpen} />
 
@@ -825,7 +864,7 @@ function BottomNav({
   ];
 
   return (
-    <View style={[styles.navWrap, { paddingBottom: insets.bottom + 8 }]}>
+    <View pointerEvents="box-none" collapsable={false} style={[styles.navWrap, { paddingBottom: insets.bottom + 8 }]}>
       <View style={styles.nav}>
         <LinearGradient
           colors={Gradients.sheen}
@@ -945,9 +984,16 @@ const styles = StyleSheet.create({
   content: {
     flex: 1,
     position: 'relative',
+    zIndex: 0,
+    elevation: 0,
+    overflow: 'hidden',
   },
   tabPane: {
     ...StyleSheet.absoluteFillObject,
+    zIndex: 1,
+  },
+  mapPane: {
+    flex: 1,
     zIndex: 1,
   },
   tabPaneHidden: {
@@ -961,17 +1007,20 @@ const styles = StyleSheet.create({
   },
   navWrap: {
     position: 'absolute',
-    bottom: 0,
     left: 0,
     right: 0,
+    bottom: 0,
     paddingHorizontal: 16,
-    paddingTop: 8,
+    paddingTop: 28,
+    zIndex: 9999,
+    elevation: 80,
+    backgroundColor: 'transparent',
   },
   nav: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(255,255,255,0.78)',
+    backgroundColor: '#FFFFFF',
     borderRadius: 28,
     paddingHorizontal: 12,
     paddingTop: 10,
@@ -979,7 +1028,9 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.95)',
     overflow: 'visible',
+    zIndex: 9999,
     ...Shadows.float,
+    elevation: 80,
   },
   navSheen: {
     position: 'absolute',

@@ -1086,7 +1086,7 @@ const styles = StyleSheet.create({
     }),
   },
   content: {
-    paddingBottom: 40,
+    paddingBottom: 140,
   },
   heroWrap: {
     height: 180,

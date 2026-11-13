@@ -5,10 +5,12 @@ import {
   StyleSheet,
   FlatList,
   KeyboardAvoidingView,
+  Keyboard,
   Platform,
   Image,
   ActivityIndicator,
   Pressable,
+  DeviceEventEmitter,
 } from 'react-native';
 import { Text, TextInput } from '../ui/AppText';
 import { Ionicons } from '@expo/vector-icons';
@@ -42,6 +44,13 @@ export default function MymyChat({ visible, onClose }: Props) {
   ]);
 
   useEffect(() => {
+    DeviceEventEmitter.emit('hana-chat', visible);
+    return () => {
+      if (visible) DeviceEventEmitter.emit('hana-chat', false);
+    };
+  }, [visible]);
+
+  useEffect(() => {
     if (!visible) return;
     setMessages([{ id: 'greeting', role: 'model', text: greeting }]);
     setText('');
@@ -54,6 +63,15 @@ export default function MymyChat({ visible, onClose }: Props) {
     const timer = setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 60);
     return () => clearTimeout(timer);
   }, [messages, sending, visible]);
+
+  useEffect(() => {
+    if (!visible) return undefined;
+    const show = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 80),
+    );
+    return () => show.remove();
+  }, [visible]);
 
   if (!visible) return null;
 
@@ -99,9 +117,10 @@ export default function MymyChat({ visible, onClose }: Props) {
       <Pressable style={styles.backdrop} onPress={onClose} />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        keyboardVerticalOffset={Platform.OS === 'ios' ? 8 : 0}
         style={styles.sheetWrap}
       >
-        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
+        <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 16) + 8 }]}>
           <View style={styles.header}>
             <Image source={require('../../assets/mymo-bot.png')} style={styles.avatar} />
             <View style={styles.headerText}>
@@ -167,8 +186,10 @@ export default function MymyChat({ visible, onClose }: Props) {
               placeholderTextColor={Colors.textMuted}
               style={styles.input}
               multiline
+              textAlignVertical="center"
               maxLength={2000}
               onSubmitEditing={() => send()}
+              onFocus={() => setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 120)}
             />
             <TouchableOpacity
               style={[styles.sendBtn, (!text.trim() || sending) && styles.sendBtnOff]}
@@ -187,8 +208,8 @@ export default function MymyChat({ visible, onClose }: Props) {
 const styles = StyleSheet.create({
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    zIndex: 90,
-    elevation: 30,
+    zIndex: 20000,
+    elevation: 120,
     justifyContent: 'flex-end',
   },
   backdrop: {
@@ -196,11 +217,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(42, 23, 88, 0.28)',
   },
   sheetWrap: {
-    maxHeight: '82%',
+    height: '88%',
+    maxHeight: '88%',
   },
   sheet: {
-    height: 560,
-    maxHeight: '100%',
+    flex: 1,
     backgroundColor: '#FBF8FF',
     borderTopLeftRadius: 28,
     borderTopRightRadius: 28,
@@ -325,17 +346,19 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    minHeight: 44,
+    minHeight: 48,
     maxHeight: 110,
     borderRadius: 22,
     backgroundColor: Colors.white,
     borderWidth: 1,
     borderColor: Colors.border,
     paddingHorizontal: 14,
-    paddingTop: 11,
-    paddingBottom: 11,
+    paddingTop: 12,
+    paddingBottom: 12,
     fontSize: 15,
+    lineHeight: 20,
     color: Colors.textDark,
+    includeFontPadding: false,
   },
   sendBtn: {
     width: 44,

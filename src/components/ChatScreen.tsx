@@ -1,9 +1,10 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  FlatList, KeyboardAvoidingView, Platform, Image, ActivityIndicator,
+  FlatList, KeyboardAvoidingView, Keyboard, Platform, Image, ActivityIndicator,
   Modal, Pressable, Linking, Alert,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as ImagePicker from 'expo-image-picker';
@@ -62,6 +63,7 @@ export default function ChatScreen({
   onClose,
 }: ChatScreenProps) {
   const { t } = useI18n();
+  const insets = useSafeAreaInsets();
   const [text, setText] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(true);
@@ -153,6 +155,14 @@ export default function ChatScreen({
   useEffect(() => {
     loadMessages();
   }, [loadMessages]);
+
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow',
+      () => scrollToEnd(),
+    );
+    return () => show.remove();
+  }, [scrollToEnd]);
 
   useEffect(() => {
     let active = true;
@@ -451,8 +461,12 @@ export default function ChatScreen({
   };
 
   return (
-    <View style={styles.container}>
-      <View style={styles.header}>
+    <KeyboardAvoidingView
+      style={styles.container}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      keyboardVerticalOffset={0}
+    >
+      <View style={[styles.header, { paddingTop: Math.max(insets.top, 8) + 8 }]}>
         <TouchableOpacity onPress={onClose} style={styles.backBtn}>
           <Ionicons name="arrow-back" size={20} color={Colors.primary} />
         </TouchableOpacity>
@@ -487,11 +501,10 @@ export default function ChatScreen({
             ref={flatRef}
             data={messages}
             keyExtractor={m => m.messageId}
-            contentContainerStyle={[
-              styles.msgList,
-              messages.length > 0 && styles.msgListWithMessages,
-            ]}
+            contentContainerStyle={styles.msgList}
             showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
             onContentSizeChange={scrollToEnd}
             onLayout={scrollToEnd}
             ListEmptyComponent={
@@ -531,61 +544,63 @@ export default function ChatScreen({
         )}
       </View>
 
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-        {isNonFriendChat ? (
-          <View style={styles.nonFriendNotice}>
-            <Ionicons name="information-circle-outline" size={16} color={Colors.primary} />
-            <Text style={styles.nonFriendNoticeText}>
-              {nonFriendLimitReached
-                ? t('chat.nonFriendMessageLimit')
-                : t('chat.nonFriendNotice')
-                  .replace('{remaining}', String(nonFriendRemaining))}
-            </Text>
-            {!nonFriendLimitReached ? (
-              <Text style={styles.nonFriendCharCount}>{text.length}/100</Text>
-            ) : null}
-          </View>
-        ) : null}
-        <View style={styles.inputBar}>
-          <TouchableOpacity
-            onPress={() => setAttachOpen(true)}
-            style={styles.attachBtn}
-            disabled={sending || nonFriendLimitReached}
-          >
-            <Ionicons name="add-circle-outline" size={24} color={Colors.primary} />
-          </TouchableOpacity>
-          <TextInput
-            value={text}
-            onChangeText={setText}
-            placeholder={t('chat.placeholder')}
-            placeholderTextColor={Colors.textMuted}
-            style={styles.input}
-            returnKeyType="send"
-            onSubmitEditing={handleSendText}
-            editable={!sending && !nonFriendLimitReached}
-            maxLength={isNonFriendChat ? 100 : undefined}
-          />
-          <TouchableOpacity
-            onPress={handleSendText}
-            activeOpacity={0.85}
-            style={styles.sendBtn}
-            disabled={sending || !text.trim() || nonFriendLimitReached}
-          >
-            <LinearGradient
-              colors={Gradients.primary}
-              style={styles.sendGrad}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-            >
-              {sending ? (
-                <ActivityIndicator size="small" color={Colors.white} />
-              ) : (
-                <Ionicons name="send" size={16} color={Colors.white} />
-              )}
-            </LinearGradient>
-          </TouchableOpacity>
+      {isNonFriendChat ? (
+        <View style={styles.nonFriendNotice}>
+          <Ionicons name="information-circle-outline" size={16} color={Colors.primary} />
+          <Text style={styles.nonFriendNoticeText}>
+            {nonFriendLimitReached
+              ? t('chat.nonFriendMessageLimit')
+              : t('chat.nonFriendNotice')
+                .replace('{remaining}', String(nonFriendRemaining))}
+          </Text>
+          {!nonFriendLimitReached ? (
+            <Text style={styles.nonFriendCharCount}>{text.length}/100</Text>
+          ) : null}
         </View>
-      </KeyboardAvoidingView>
+      ) : null}
+      <View style={[styles.inputBar, { paddingBottom: Math.max(insets.bottom, 10) + 6 }]}>
+        <TouchableOpacity
+          onPress={() => setAttachOpen(true)}
+          style={styles.attachBtn}
+          disabled={sending || nonFriendLimitReached}
+        >
+          <Ionicons name="add-circle-outline" size={24} color={Colors.primary} />
+        </TouchableOpacity>
+        <TextInput
+          value={text}
+          onChangeText={setText}
+          placeholder={t('chat.placeholder')}
+          placeholderTextColor={Colors.textMuted}
+          style={styles.input}
+          multiline
+          textAlignVertical="center"
+          returnKeyType="send"
+          blurOnSubmit
+          onSubmitEditing={handleSendText}
+          editable={!sending && !nonFriendLimitReached}
+          maxLength={isNonFriendChat ? 100 : undefined}
+          onFocus={() => setTimeout(() => scrollToEnd(), 80)}
+        />
+        <TouchableOpacity
+          onPress={handleSendText}
+          activeOpacity={0.85}
+          style={styles.sendBtn}
+          disabled={sending || !text.trim() || nonFriendLimitReached}
+        >
+          <LinearGradient
+            colors={Gradients.primary}
+            style={styles.sendGrad}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+          >
+            {sending ? (
+              <ActivityIndicator size="small" color={Colors.white} />
+            ) : (
+              <Ionicons name="send" size={16} color={Colors.white} />
+            )}
+          </LinearGradient>
+        </TouchableOpacity>
+      </View>
 
       <Modal visible={attachOpen} transparent animationType="fade" onRequestClose={() => setAttachOpen(false)}>
         <Pressable style={styles.modalOverlay} onPress={() => setAttachOpen(false)}>
@@ -602,7 +617,7 @@ export default function ChatScreen({
           </View>
         </Pressable>
       </Modal>
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -630,6 +645,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 12,
+    zIndex: 2,
+    elevation: 4,
     ...Shadows.soft,
   },
   backBtn: {
@@ -680,10 +697,8 @@ const styles = StyleSheet.create({
   msgList: {
     padding: 16,
     gap: 10,
-    paddingBottom: 20,
+    paddingBottom: 28,
     flexGrow: 1,
-  },
-  msgListWithMessages: {
     justifyContent: 'flex-end',
   },
   bubble: {
@@ -771,12 +786,14 @@ const styles = StyleSheet.create({
   },
   inputBar: {
     flexDirection: 'row',
-    alignItems: 'center',
+    alignItems: 'flex-end',
     gap: 8,
     backgroundColor: Colors.white,
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    paddingBottom: Platform.OS === 'ios' ? 30 : 10,
+    paddingTop: 10,
+    paddingBottom: 10,
+    zIndex: 3,
+    elevation: 8,
     ...Shadows.float,
   },
   nonFriendNotice: {
@@ -809,12 +826,17 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    minHeight: 44,
+    maxHeight: 110,
     backgroundColor: Colors.primaryTint,
     borderRadius: 22,
     paddingHorizontal: 16,
-    paddingVertical: 10,
-    fontSize: 14,
+    paddingTop: 11,
+    paddingBottom: 11,
+    fontSize: 15,
+    lineHeight: 20,
     color: Colors.textDark,
+    includeFontPadding: false,
   },
   sendBtn: {
     width: 44,

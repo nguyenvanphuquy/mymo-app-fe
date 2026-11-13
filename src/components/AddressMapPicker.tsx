@@ -1,16 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import Mapbox, { Camera, MapView } from '@rnmapbox/maps';
+import { Camera, MapView } from './RasterMapView';
 import { Colors, Shadows } from '../constants/colors';
-import { MAPBOX_ACCESS_TOKEN } from '../constants/mapbox';
-import { getMymoMapStyle } from '../utils/mapStyles';
 import { reverseGeocodeMapbox, type MapGeocodeResult } from '../services/mapGeocodingApi';
 import { useMapGeocodeSearch } from '../hooks/useMapGeocodeSearch';
 import MapSearchDropdown from './MapSearchDropdown';
 import { useI18n } from '../i18n';
-
-Mapbox.setAccessToken(MAPBOX_ACCESS_TOKEN);
 
 const FALLBACK: [number, number] = [106.8376, 10.8382];
 const ZOOM = 15;
@@ -33,7 +29,7 @@ export default function AddressMapPicker({
   const [query, setQuery] = useState(value?.address ?? '');
   const chosen = value?.address ?? '';
   const search = useMapGeocodeSearch(query.trim() === chosen.trim() ? '' : query);
-  const cameraRef = useRef<Camera>(null);
+  const cameraRef = useRef<import('./RasterMapView').MapCameraHandle>(null);
   const armed = useRef(false);
   const programmatic = useRef(false);
   const onChangeRef = useRef(onChange);
@@ -115,11 +111,6 @@ export default function AddressMapPicker({
       <View style={styles.mapCard}>
         <MapView
           style={styles.map}
-          styleJSON={JSON.stringify(getMymoMapStyle('purple'))}
-          logoEnabled={false}
-          attributionEnabled={false}
-          compassEnabled={false}
-          scaleBarEnabled={false}
           onMapIdle={(state) => {
             if (!armed.current || programmatic.current) return;
             const [lng, lat] = state.properties.center;

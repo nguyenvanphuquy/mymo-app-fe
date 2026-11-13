@@ -838,6 +838,8 @@ export default function MapScreen({
     }
     if (mapRef.current) return;
 
+    const FALLBACK_STYLE = 'mapbox://styles/mapbox/streets-v12';
+    let usedFallback = false;
     const map = new mapboxgl.Map({
       container,
       style: getMymoMapStyle('purple') as mapboxgl.Style,
@@ -847,7 +849,7 @@ export default function MapScreen({
       logoPosition: 'bottom-left',
       fadeDuration: 0,
       refreshExpiredTiles: false,
-      trackResize: false,
+      trackResize: true,
       antialias: false,
       pitchWithRotate: false,
       dragRotate: false,
@@ -865,7 +867,14 @@ export default function MapScreen({
     map.on('moveend', syncZoom);
     syncZoom();
 
+    map.on('error', (event) => {
+      if (usedFallback || map.isStyleLoaded()) return;
+      console.warn('Mapbox failed to load custom style', event?.error);
+      usedFallback = true;
+      map.setStyle(FALLBACK_STYLE);
+    });
     map.on('load', () => {
+      map.resize();
       if (!userMarkerRef.current) {
         const myEl = document.createElement('div');
         paintUserPin(myEl, null);
@@ -875,6 +884,10 @@ export default function MapScreen({
       }
       setMapReady(true);
     });
+    const resizeOnce = () => map.resize();
+    requestAnimationFrame(resizeOnce);
+    const resizeTimer = window.setTimeout(resizeOnce, 250);
+    return () => window.clearTimeout(resizeTimer);
     // Keep the WebGL map. Destroying it on React effect re-runs made the screen flash.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cssLoaded]);

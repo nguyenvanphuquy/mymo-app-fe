@@ -449,6 +449,6 @@ const styles = StyleSheet.create({
     color: Colors.textDark,
   },
   listContent: {
-    paddingBottom: 120,
+    paddingBottom: 140,
   },
 });

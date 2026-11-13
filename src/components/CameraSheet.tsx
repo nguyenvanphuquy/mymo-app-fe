@@ -62,6 +62,7 @@ export default function CameraSheet({ locationGranted, onClose, onLocationEnable
   const [blockedNotice, setBlockedNotice] = useState<string | null>(null);
   const [beautyFilter, setBeautyFilter] = useState<BeautyFilterId>('soft');
   const [showBeautyPanel, setShowBeautyPanel] = useState(false);
+  const [cameraMounted, setCameraMounted] = useState(true);
   const slideAnim = useRef(new Animated.Value(800)).current;
 
   const useNativeDriver = Platform.OS !== 'web';
@@ -158,6 +159,7 @@ export default function CameraSheet({ locationGranted, onClose, onLocationEnable
   };
 
   const close = () => {
+    setCameraMounted(false);
     Animated.timing(slideAnim, {
       toValue: 800,
       duration: 300,
@@ -510,7 +512,7 @@ export default function CameraSheet({ locationGranted, onClose, onLocationEnable
             </View>
           )}
 
-          {permission?.granted && !captured && (
+          {permission?.granted && !captured && cameraMounted && (
             <>
               <CameraView
                 ref={cameraRef}

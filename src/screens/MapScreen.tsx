@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  ScrollView, Dimensions, Image, DeviceEventEmitter,
+  ScrollView, Image, DeviceEventEmitter,
 } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
-import Mapbox, { Camera, HeatmapLayer, MapView, MarkerView, ShapeSource, UserLocation } from '@rnmapbox/maps';
+import { Camera, HeatmapLayer, MapView, MarkerView, ShapeSource } from '../components/RasterMapView';
 import * as Location from 'expo-location';
 import { Colors, Gradients, Shadows } from '../constants/colors';
 import { useI18n } from '../i18n';
@@ -24,16 +24,15 @@ import { onMapPostCreated, onMapPostDeleted, updateMapArea } from '../services/m
 import { getNearbyPlaces, getPlacePromotions, recentPostToPostView, type PlaceSummary } from '../services/placeApi';
 import { useRecordMapImpressions } from '../hooks/useRecordMapImpressions';
 import { getFriendsLocations } from '../services/friendsApi';
-import { hideUserLocation, updateUserLocation } from '../services/userApi';
+import { getUserProfile, hideUserLocation, updateUserLocation } from '../services/userApi';
 import { friendLocationToMapPin, type MapFriendPin } from '../utils/mapFriendUtils';
-import { getMymoMapStyle, MAP_THEME_UI, mapThemeLabel, nextMapTheme, type MapTheme } from '../utils/mapStyles';
+import { MAP_THEME_UI, mapThemeLabel, nextMapTheme, type MapTheme } from '../utils/mapStyles';
 import MapAtmosphere from '../components/MapAtmosphere';
 import MapWeather from '../components/MapWeather';
 import MapLocateButton from '../components/MapLocateButton';
 import MapSearchDropdown from '../components/MapSearchDropdown';
 import { useMapGeocodeSearch } from '../hooks/useMapGeocodeSearch';
 import {
-  MAPBOX_ACCESS_TOKEN,
   MAP_3D_MODEL_MIN_ZOOM,
   MAP_BUSINESS_MIN_ZOOM,
   MAP_DETAIL_MIN_ZOOM,
@@ -45,12 +44,10 @@ import {
 import { vibeById, type VibeId } from '../constants/vibes';
 import { avatarUri } from '../constants/defaultAvatar';
 import { isMapImage, mapCharacterEmoji } from '../constants/mapCharacters';
-import { getUserProfile } from '../services/userApi';
 import { hasActivePremium } from '../utils/premiumStorage';
 import type { MapGeocodeResult } from '../services/mapGeocodingApi';
 import * as Haptics from 'expo-haptics';
 import { getStoredAuthSession, getAuthUserId } from '../services/authApi';
-import { getUserProfile } from '../services/userApi';
 import { dedupeMapPlaces } from '../utils/dedupeMapPlaces';
 import { placesForMarkerPaint, sortPlacesByPromotion } from '../utils/mapPlacePromotion';
 import {
@@ -59,10 +56,6 @@ import {
   NATIVE_HEATMAP_STYLE,
   buildHeatGeoJSON,
 } from '../utils/mapHeatmap';
-
-Mapbox.setAccessToken(MAPBOX_ACCESS_TOKEN);
-
-const { width: SW, height: SH } = Dimensions.get('window');
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface MapScreenProps {
@@ -86,6 +79,20 @@ type MapContentFilter = 'all' | 'friends' | 'events';
 // ─── Default center: Tòa S1.07, Vinhomes Grand Park, Quận 9 ──────────────────
 const DEFAULT_CENTER: [number, number] = [106.8376, 10.8382];
 const DEFAULT_ZOOM = 14.5;
+const MAX_PLACE_MARKERS = 25;
+const MAX_POST_MARKERS = 25;
+const MAX_FRIEND_MARKERS = 20;
+
+function isValidLngLat(lng?: number | null, lat?: number | null): boolean {
+  return (
+    typeof lng === 'number' &&
+    typeof lat === 'number' &&
+    Number.isFinite(lng) &&
+    Number.isFinite(lat) &&
+    Math.abs(lat) <= 90 &&
+    Math.abs(lng) <= 180
+  );
+}
 
 export default function MapScreen({
   locationGranted, visibleOnMap, incognito, isActive = true,
@@ -95,8 +102,8 @@ export default function MapScreen({
   const { t } = useI18n();
   const [searchText, setSearchText] = useState('');
   const [mapTheme, setMapTheme] = useState<MapTheme>('purple');
-  const mapStyle = React.useMemo(() => getMymoMapStyle(mapTheme), [mapTheme]);
   const themeUi = MAP_THEME_UI[mapTheme];
+  const [mapReady, setMapReady] = useState(false);
   const mapFilters = [
     { id: 'all', label: t('map.filterAll') },
     { id: 'friends', label: t('map.filterFriends') },
@@ -145,7 +152,7 @@ export default function MapScreen({
     const timer = setInterval(() => setPostClock(Date.now()), 60_000);
     return () => clearInterval(timer);
   }, []);
-  const cameraRef = useRef<Camera>(null);
+  const cameraRef = useRef<import('../components/RasterMapView').MapCameraHandle>(null);
   const hasCenteredOnUserRef = useRef(false);
   const hasCenteredOnOwnedPlaceRef = useRef(false);
 
@@ -526,14 +533,14 @@ export default function MapScreen({
 
   return (
     <View style={styles.container}>
-      {/* ── Real Mapbox Map ── */}
+      {/* ── Mapbox raster tiles (SurfaceView-safe, works on emulator + phone) ── */}
       <MapView
         style={styles.map}
-        styleJSON={mapStyle}
-        logoEnabled={false}
-        attributionEnabled={false}
-        compassEnabled={false}
-        scaleBarEnabled={false}
+        zoomEnabled
+        scrollEnabled
+        onDidFinishLoadingMap={() => setMapReady(true)}
+        onDidFinishLoadingStyle={() => setMapReady(true)}
+        onMapLoadingError={() => setMapReady(true)}
         onCameraChanged={state => {
           const zoom = state.properties.zoom;
           if (typeof zoom === 'number' && !Number.isNaN(zoom)) {
@@ -550,7 +557,7 @@ export default function MapScreen({
           }}
         />
 
-        {showHeatmap ? (
+        {mapReady && showHeatmap ? (
           <ShapeSource id={HEATMAP_SOURCE_ID} shape={heatGeoJSON}>
             <HeatmapLayer
               id={HEATMAP_LAYER_ID}
@@ -560,7 +567,7 @@ export default function MapScreen({
           </ShapeSource>
         ) : null}
 
-        {visibleOnMap && userCoords && (isMapImage(myMapMarker) || mapCharacterEmoji(myMapMarker)) ? (
+        {mapReady && visibleOnMap && userCoords && isValidLngLat(userCoords.lng, userCoords.lat) && (isMapImage(myMapMarker) || mapCharacterEmoji(myMapMarker)) ? (
           <MarkerView
             key="self-marker"
             coordinate={[userCoords.lng, userCoords.lat]}
@@ -577,16 +584,18 @@ export default function MapScreen({
         ) : null}
 
         {/* User location dot */}
-        {visibleOnMap && !(isMapImage(myMapMarker) || mapCharacterEmoji(myMapMarker)) && (
-          <UserLocation
-            visible
-            renderMode={"normal" as any}
-            androidRenderMode="compass"
-          />
+        {mapReady && visibleOnMap && userCoords && isValidLngLat(userCoords.lng, userCoords.lat) && !(isMapImage(myMapMarker) || mapCharacterEmoji(myMapMarker)) && (
+          <MarkerView
+            key="self-dot"
+            coordinate={[userCoords.lng, userCoords.lat]}
+            anchor={{ x: 0.5, y: 0.5 }}
+          >
+            <View style={styles.selfPin} />
+          </MarkerView>
         )}
 
         {/* Search result pin */}
-        {searchPin && (
+        {mapReady && searchPin && isValidLngLat(searchPin.lng, searchPin.lat) && (
           <MarkerView
             key={`search-${searchPin.id}`}
             coordinate={[searchPin.lng, searchPin.lat]}
@@ -607,7 +616,10 @@ export default function MapScreen({
         )}
 
         {/* Nearby place pins — only when zoomed in */}
-        {placesForMarkerPaint(visiblePlaces).map(place => (
+        {mapReady && placesForMarkerPaint(visiblePlaces)
+          .filter(place => isValidLngLat(place.longitude, place.latitude))
+          .slice(0, MAX_PLACE_MARKERS)
+          .map(place => (
           <MarkerView
             key={`place-${place.placeId}`}
             coordinate={[place.longitude, place.latitude]}
@@ -688,7 +700,10 @@ export default function MapScreen({
         ))}
 
         {/* Nearby post pins */}
-        {displayedMapPosts.map(({ post, latitude, longitude, markerOffsetX = 0, markerOffsetY = 0 }) => (
+        {mapReady && displayedMapPosts
+          .filter(({ latitude, longitude }) => isValidLngLat(longitude, latitude))
+          .slice(0, MAX_POST_MARKERS)
+          .map(({ post, latitude, longitude, markerOffsetX = 0, markerOffsetY = 0 }) => (
           <MarkerView
             key={`post-${post.postId}`}
             coordinate={[longitude, latitude]}
@@ -736,7 +751,10 @@ export default function MapScreen({
         ))}
 
         {/* Friend pins */}
-        {visibleFriendPins.map(f => (
+        {mapReady && visibleFriendPins
+          .filter(f => isValidLngLat(f.lng, f.lat))
+          .slice(0, MAX_FRIEND_MARKERS)
+          .map(f => (
           <MarkerView
             key={`friend-${f.id}`}
             coordinate={[f.lng, f.lat]}
@@ -769,7 +787,7 @@ export default function MapScreen({
         ))}
 
         {/* Incognito ghost pin */}
-        {locationGranted && incognito && (
+        {mapReady && locationGranted && incognito && (
           <MarkerView
             key="ghost-pin"
             coordinate={DEFAULT_CENTER}
@@ -782,7 +800,14 @@ export default function MapScreen({
         )}
       </MapView>
 
-      <MapAtmosphere theme={mapTheme} />
+      <View style={styles.mapChrome} pointerEvents="box-none" collapsable={false}>
+      {!mapReady ? (
+        <View pointerEvents="none" style={styles.mapLoading}>
+          <Text style={styles.mapLoadingText}>Đang tải bản đồ…</Text>
+        </View>
+      ) : null}
+
+      {mapReady ? <MapAtmosphere theme={mapTheme} /> : null}
       <MapWeather
         lat={userCoords?.lat ?? DEFAULT_CENTER[1]}
         lng={userCoords?.lng ?? DEFAULT_CENTER[0]}
@@ -1077,6 +1102,7 @@ export default function MapScreen({
           onViewProfile={onViewProfile ? (f) => { onCloseSheet(); onViewProfile(f); } : undefined}
         />
       )}
+      </View>
     </View>
   );
 }
@@ -1089,7 +1115,30 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
   },
   map: {
-    ...StyleSheet.absoluteFill,
+    flex: 1,
+  },
+  mapChrome: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 40,
+    elevation: 40,
+  },
+  mapLoading: {
+    position: 'absolute',
+    top: 120,
+    left: 24,
+    right: 24,
+    zIndex: 24,
+    elevation: 24,
+    backgroundColor: 'rgba(255,255,255,0.94)',
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+  },
+  mapLoadingText: {
+    textAlign: 'center',
+    color: Colors.textDark,
+    fontWeight: '700',
+    fontSize: 14,
   },
 
   // ── Friend pins ──
@@ -1362,7 +1411,8 @@ const styles = StyleSheet.create({
     paddingTop: 52,
     paddingHorizontal: 16,
     gap: 10,
-    zIndex: 2,
+    zIndex: 20,
+    elevation: 20,
   },
   placePinEmoji: { fontSize: 16 },
   placeModelEmoji: { fontSize: 25 },
@@ -1547,7 +1597,8 @@ const styles = StyleSheet.create({
     bottom: 110,
     left: 0,
     right: 0,
-    zIndex: 2,
+    zIndex: 20,
+    elevation: 20,
   },
   chips: {
     paddingHorizontal: 16,

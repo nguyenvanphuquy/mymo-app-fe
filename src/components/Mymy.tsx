@@ -16,7 +16,7 @@ import MymyChat from './MymyChat';
 
 const BOT_SIZE = 108;
 const EDGE = 10;
-const NAV_CLEARANCE = 100;
+const NAV_CLEARANCE = 148;
 const HOLD_MS = 220;
 const FUR = '#C9A8DC';
 const FUR_DEEP = '#B08AD0';
@@ -567,6 +567,7 @@ export default function Mymy({ visible = true }: Props) {
   return (
     <>
     <MymyChat visible={chatOpen} onClose={() => setChatOpen(false)} />
+    {chatOpen ? null : (
     <Animated.View
       {...panResponder.panHandlers}
       style={[
@@ -575,7 +576,7 @@ export default function Mymy({ visible = true }: Props) {
           width: BOT_SIZE,
           height: BOT_SIZE,
           transform: [{ translateX: pos.x }, { translateY: pos.y }],
-          zIndex: dragging ? 80 : 40,
+          zIndex: dragging ? 40 : 20,
         },
       ]}
       accessibilityLabel="Trợ lý Hana"
@@ -644,6 +645,7 @@ export default function Mymy({ visible = true }: Props) {
         </Animated.View>
       </Animated.View>
     </Animated.View>
+    )}
     </>
   );
 }
@@ -653,7 +655,7 @@ const styles = StyleSheet.create({
     position: 'absolute',
     left: 0,
     top: 0,
-    elevation: 20,
+    elevation: 12,
   },
   inner: {
     width: '100%',

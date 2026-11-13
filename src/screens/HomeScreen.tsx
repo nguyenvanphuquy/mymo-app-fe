@@ -207,7 +207,7 @@ export default function HomeScreen({
         showsVerticalScrollIndicator={false}
         nestedScrollEnabled
         style={styles.scrollView}
-        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: 120 }]}
+        contentContainerStyle={[styles.scroll, { paddingTop: insets.top + 12, paddingBottom: 140 }]}
       >
         {/* Header */}
         <View style={styles.header}>
@@ -443,9 +443,10 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: Colors.background,
     position: 'relative',
+    overflow: 'hidden',
   },
   scrollView: {
-    zIndex: 1,
+    zIndex: 0,
   },
   scroll: {
     paddingHorizontal: 20,
