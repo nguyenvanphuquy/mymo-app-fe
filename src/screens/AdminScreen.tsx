@@ -857,6 +857,11 @@ export default function AdminScreen({ session, onLogout }: AdminScreenProps) {
               {reportsBackend && !staleAdminToken && dashboard ? (
                 <AdminLiveOverview
                   data={dashboard}
+                  reports={reports}
+                  auditLogs={auditLogs}
+                  auditSummary={auditSummary}
+                  pendingPlaces={pendingPlaces}
+                  pendingBusinesses={pendingBusinesses}
                   onOpenTab={next => setTab(next)}
                 />
               ) : null}

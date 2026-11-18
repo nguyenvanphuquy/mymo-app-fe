@@ -1,6 +1,12 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { API_URL } from '../config/apiConfig';
 
+export type AdminRevenueTrendPoint = {
+  date: string;
+  successAmountVnd: number;
+  count: number;
+};
+
 export type AdminDashboardData = {
   users: {
     total: number;
@@ -22,6 +28,7 @@ export type AdminDashboardData = {
     successCount: number;
     successAmountVnd: number;
   };
+  revenueTrend: AdminRevenueTrendPoint[];
 };
 
 async function authHeaders(): Promise<Record<string, string>> {
@@ -34,6 +41,34 @@ async function authHeaders(): Promise<Record<string, string>> {
 function num(raw: unknown): number {
   const n = Number(raw);
   return Number.isFinite(n) ? n : 0;
+}
+
+function parseTrendDate(raw: unknown): string {
+  if (typeof raw === 'string' && raw.length >= 10) return raw.slice(0, 10);
+  if (raw && typeof raw === 'object') {
+    const o = raw as Record<string, unknown>;
+    const y = num(o.year ?? o.Year);
+    const m = num(o.month ?? o.Month);
+    const d = num(o.day ?? o.Day);
+    if (y > 0 && m > 0 && d > 0) {
+      return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+  }
+  return '';
+}
+
+function parseRevenueTrend(raw: unknown): AdminRevenueTrendPoint[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map(item => {
+      const row = (item ?? {}) as Record<string, unknown>;
+      return {
+        date: parseTrendDate(row.date ?? row.Date),
+        successAmountVnd: num(row.successAmountVnd ?? row.SuccessAmountVnd),
+        count: num(row.count ?? row.Count),
+      };
+    })
+    .filter(p => p.date.length === 10);
 }
 
 export async function fetchAdminDashboard(): Promise<AdminDashboardData> {
@@ -71,5 +106,6 @@ export async function fetchAdminDashboard(): Promise<AdminDashboardData> {
       successCount: num(payments.successCount ?? payments.SuccessCount),
       successAmountVnd: num(payments.successAmountVnd ?? payments.SuccessAmountVnd),
     },
+    revenueTrend: parseRevenueTrend(p.revenueTrend ?? p.RevenueTrend),
   };
 }
