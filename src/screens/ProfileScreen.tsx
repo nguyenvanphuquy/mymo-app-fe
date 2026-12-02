@@ -17,6 +17,7 @@ import { Colors, Gradients, Shadows } from '../constants/colors';
 import { useI18n } from '../i18n';
 import type { Lang } from '../i18n';
 import Toggle from '../components/Toggle';
+import AppReviewSheet from '../components/AppReviewSheet';
 import * as Haptics from 'expo-haptics';
 import { changeUserPassword, getActivityStats, getUserProfile, uploadUserAvatar, uploadUserCover, updateUserProfile, type ActivityStats, type UserProfile } from '../services/userApi';
 import { getMyPosts, toPostView, type FeedPost, type PostView } from '../services/postApi';
@@ -92,6 +93,7 @@ export default function ProfileScreen({
   const [premiumOpen, setPremiumOpen] = useState(false);
   const [mapMarkerOpen, setMapMarkerOpen] = useState(false);
   const [styleOpen, setStyleOpen] = useState(false);
+  const [appReviewOpen, setAppReviewOpen] = useState(false);
   const [premiumPlan, setPremiumPlan] = useState<PremiumPlanId>('free');
   const [businessReg, setBusinessReg] = useState<BusinessRegistrationDto | null>(null);
   const [registerBusinessOpen, setRegisterBusinessOpen] = useState(false);
@@ -882,6 +884,12 @@ export default function ProfileScreen({
           </View>
         </View>
         <SettingRow
+          icon="star"
+          label={lang === 'vi' ? 'Đánh giá ứng dụng' : 'Rate the app'}
+          right={<Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />}
+          onPress={() => setAppReviewOpen(true)}
+        />
+        <SettingRow
           icon="notifications"
           label={t('profile.notifications')}
           right={<Ionicons name="chevron-forward" size={16} color={Colors.textMuted} />}
@@ -992,6 +1000,7 @@ export default function ProfileScreen({
 
       <View style={{ height: 60 }} />
 
+      <AppReviewSheet visible={appReviewOpen} onClose={() => setAppReviewOpen(false)} />
       <ProfileStyleSheet
         visible={styleOpen}
         avatarFrame={profile?.avatarFrame ?? null}

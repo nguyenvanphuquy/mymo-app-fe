@@ -32,6 +32,7 @@ import {
 import { getUserProfile } from '../services/userApi';
 import FriendMomentsSection from '../components/FriendMomentsSection';
 import FriendRequestsSection from '../components/FriendRequestsSection';
+import FriendsListSection from '../components/FriendsListSection';
 import SentRequestsSection from '../components/SentRequestsSection';
 import FriendSuggestionsSection from '../components/FriendSuggestionsSection';
 import BlockedUsersSheet from '../components/BlockedUsersSheet';
@@ -303,6 +304,16 @@ export default function FriendsScreen({ onFriendTap, onOpenChat, onViewProfile, 
             onAccept={handleAcceptRequest}
             onReject={handleRejectRequest}
             emptyLabel={t('friends.noRequests')}
+          />
+          <FriendsListSection
+            friends={friends}
+            onlineUserIds={onlineUserIds}
+            onPress={friend => {
+              const mapped = mapFriendSummary(friend);
+              Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              showFriendActions(mapped);
+            }}
+            emptyLabel={t('friends.noFriends') ?? 'Chưa có bạn bè nào'}
           />
           <SentRequestsSection
             requests={sentRequests}

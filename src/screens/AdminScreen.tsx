@@ -87,6 +87,7 @@ import {
 } from '../services/adminSettingsApi';
 import AdminLiveOverview from '../components/admin/AdminLiveOverview';
 import AdminSettingsPanel from '../components/admin/AdminSettingsPanel';
+import AdminAppReviewsPanel from '../components/admin/AdminAppReviewsPanel';
 import { clearAuthSession } from '../services/authApi';
 import { clearBackendAdminPortal } from '../services/adminPlacesApi';
 import { getPackageById, type B2bPackageId } from '../constants/b2bPromotionPackages';
@@ -97,6 +98,7 @@ type Tab =
   | 'roles'
   | 'partners'
   | 'reports'
+  | 'appreviews'
   | 'packages'
   | 'payments'
   | 'audit'
@@ -763,6 +765,7 @@ export default function AdminScreen({ session, onLogout }: AdminScreenProps) {
         : []),
     ...(reportsBackend
       ? [
+          { id: 'appreviews' as Tab, icon: 'star-outline' as const, label: lang === 'vi' ? 'Đánh giá app' : 'App reviews' },
           { id: 'packages' as Tab, icon: 'cube-outline' as const, label: t('admin.tabPackages') },
           { id: 'payments' as Tab, icon: 'card-outline' as const, label: t('admin.tabPayments') },
           { id: 'audit' as Tab, icon: 'document-text-outline' as const, label: t('admin.tabAudit') },
@@ -1268,6 +1271,8 @@ export default function AdminScreen({ session, onLogout }: AdminScreenProps) {
               )}
             </>
           )}
+
+          {tab === 'appreviews' && (staleAdminToken || !portalOk ? renderPermissionGate(staleAdminToken) : <AdminAppReviewsPanel />)}
 
           {tab === 'settings' && (
             <>
